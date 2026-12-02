@@ -45,7 +45,7 @@ public class Action1VulnParser {
         int count = 0;
         for (Action1Client.VulnWithEndpoints v : vulns) {
             for (String endpointId : v.endpointIds()) {
-                emit(v.vuln(), endpointId, result);
+                emit(v.vuln(), v.endpoints().get(endpointId), endpointId, result);
                 count++;
             }
         }
@@ -56,7 +56,7 @@ public class Action1VulnParser {
 
     private boolean diagnosedOnce = false;
 
-    private void emit(JsonNode vuln, String endpointId, ParseResult result) {
+    private void emit(JsonNode vuln, JsonNode endpoint, String endpointId, ParseResult result) {
         String cveId = vuln.path("cve_id").asText(null);
         if (cveId == null || cveId.isBlank() || endpointId == null || endpointId.isBlank()) return;
         String hostId = "action1-" + endpointId.trim();
@@ -81,7 +81,13 @@ public class Action1VulnParser {
         // javadoc), so a curated rawData would just reproduce the same guesses instead of giving
         // an operator real ground truth to check straight from the Detection's own raw_data.
         String rawData;
-        try { rawData = objectMapper.writeValueAsString(vuln); } catch (Exception e) { rawData = vuln.toString(); }
+        try {
+            JsonNode full = vuln.deepCopy();
+            if (endpoint != null && full instanceof com.fasterxml.jackson.databind.node.ObjectNode object) {
+                object.set("affected_endpoint", endpoint);
+            }
+            rawData = objectMapper.writeValueAsString(full);
+        } catch (Exception e) { rawData = vuln.toString(); }
 
         ParsedDetection pd = new ParsedDetection(title, severity, null, hostId, cveId, rawData);
         if (cvssScore != null) {

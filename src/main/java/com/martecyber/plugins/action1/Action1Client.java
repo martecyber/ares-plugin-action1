@@ -129,7 +129,8 @@ public class Action1Client implements IntegrationClient {
     /** One CVE row from the list endpoint, plus the endpoint ids Action1 reports it affects
      *  (resolved via a second call per distinct CVE — the list endpoint carries no per-asset
      *  linkage of its own, see class javadoc). */
-    public record VulnWithEndpoints(JsonNode vuln, List<String> endpointIds) {}
+    public record VulnWithEndpoints(JsonNode vuln, List<String> endpointIds,
+                                    java.util.Map<String, JsonNode> endpoints) {}
 
     public List<VulnWithEndpoints> fetchVulnerabilities(String settingsJson, Map<String, String> creds) throws Exception {
         String token = mintToken(settingsJson, creds);
@@ -172,7 +173,12 @@ public class Action1Client implements IntegrationClient {
                 log.warn("Action1: CVE {} — endpoints call returned {} item(s) but none yielded a usable id; "
                         + "first item raw: {}", cveId, endpoints.size(), snippet(endpoints.get(0).toString(), 500));
             }
-            out.add(new VulnWithEndpoints(vuln, endpointIds));
+            java.util.Map<String, JsonNode> byId = new java.util.LinkedHashMap<>();
+            for (JsonNode endpoint : endpoints) {
+                String id = endpointId(endpoint);
+                if (id != null && !id.isBlank()) byId.putIfAbsent(id, endpoint);
+            }
+            out.add(new VulnWithEndpoints(vuln, endpointIds, byId));
         }
         return out;
     }
